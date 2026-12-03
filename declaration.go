@@ -32,7 +32,7 @@ const (
 	HostComponent = "kos-dashboard"
 )
 
-// APIGroup is the kernel group the window reads and writes (KOSD-C-41).
+// APIGroup is the kernel group the window reads (KOSD-C-41).
 const APIGroup = "kos.tsic.top"
 
 // App returns the `App` window declaration of KOSD-C-73. The window field set is
@@ -71,35 +71,33 @@ func Declaration() (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{
-		"id":               ExtensionID,
+		"identifier":       ExtensionID,
 		"version":          Version,
 		"frameworkVersion": FrameworkVersion,
 		"contributions": map[string]any{
 			"apps": []any{app},
 		},
 		"dependencies": map[string]any{
-			"components": []any{map[string]any{"id": HostComponent}},
+			"components": []any{map[string]any{"identifier": HostComponent}},
 		},
-		"permissions": map[string]any{
-			"read": []any{
-				map[string]any{
-					"apiGroup":  APIGroup,
-					"resources": []any{"backuppolicies", "restorejobs", "applications", "volumes"},
+		"permissions": []any{
+			map[string]any{
+				"contribution": AppID,
+				"requiredRole": "Member",
+				"readScope": map[string]any{
+					"groups": []any{APIGroup},
+					"kinds": []any{
+						map[string]any{"kind": "BackupPolicy"},
+						map[string]any{"kind": "RestoreJob"},
+						map[string]any{"kind": "Application"},
+						map[string]any{"kind": "Volume"},
+					},
 				},
 			},
-			"write": []any{
-				map[string]any{
-					"apiGroup":  APIGroup,
-					"resources": []any{"restorejobs"},
-					"verbs":     []any{"create"},
-				},
-			},
-			"roles": []any{"Owner", "Member"},
 		},
-		"config": map[string]any{},
-		"status": map[string]any{},
-		"uninstallRetention": map[string]any{
-			"contributions": map[string]any{"apps": "delete"},
+		"configuration": map[string]any{},
+		"retention": []any{
+			map[string]any{"resource": "apps", "keep": false},
 		},
 	}, nil
 }

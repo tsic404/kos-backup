@@ -32,6 +32,7 @@ import (
 	"github.com/tsic404/kos-dashboard/pkg/apphost"
 	"github.com/tsic404/kos-sdk/client"
 	"github.com/tsic404/kos-sdk/packaging"
+	"github.com/tsic404/kosd/pkg/extension"
 )
 
 const (
@@ -250,7 +251,7 @@ func (p pipeline) contributions(ctx context.Context, api *client.Client) ([]apph
 				return nil, nil, fmt.Errorf("report app %s: %w", app.ID, err)
 			}
 			contributions = append(contributions, apphost.Contribution{
-				Extension: pkg.Manifest.ID,
+				Extension: pkg.Manifest.Identifier,
 				Component: name,
 				Phase:     apphost.PhaseReady,
 				Digest:    pkg.Digest.String(),
@@ -281,7 +282,7 @@ func component(name, reference, digest string) map[string]any {
 func otherPackage(t *testing.T) (packaging.Package, []byte) {
 	t.Helper()
 	declaration := map[string]any{
-		"id":               otherExtension,
+		"identifier":       otherExtension,
 		"version":          "1.0.0",
 		"frameworkVersion": ">=1.1 <2.0",
 		"contributions": map[string]any{
@@ -298,11 +299,12 @@ func otherPackage(t *testing.T) (packaging.Package, []byte) {
 				"permissions": []any{},
 			}},
 		},
-		"dependencies":       map[string]any{"components": []any{map[string]any{"id": "kos-dashboard"}}},
-		"permissions":        map[string]any{},
-		"config":             map[string]any{},
-		"status":             map[string]any{},
-		"uninstallRetention": map[string]any{},
+		"dependencies":  map[string]any{"components": []any{map[string]any{"identifier": "kos-dashboard"}}},
+		"permissions":   []any{},
+		"configuration": map[string]any{},
+		"retention": []any{
+			map[string]any{"resource": "apps", "keep": false},
+		},
 	}
 	assets := []packaging.Asset{{Path: "assets/icon.svg", Content: []byte("<svg/>")}}
 	pkg, archive, err := packaging.Pack(declaration, assets)
@@ -400,9 +402,9 @@ func TestWindowAppearsOnInstallAndDisappearsOnUninstall(t *testing.T) {
 	// setting, controller or object class, so none appears (KOSD-C-18).
 	if got := ourPackage.Manifest.Contributions; len(got.Pages) != 0 || len(got.Settings) != 0 ||
 		len(got.Controllers) != 0 || len(got.ObjectClasses) != 0 ||
-		len(got.Capabilities) != 0 || len(got.CatalogSources) != 0 ||
+		got.Capabilities != nil || len(got.CatalogueSources) != 0 ||
 		len(got.DiscoveryAdapters) != 0 || len(got.DiagnosticAdapters) != 0 ||
-		got.UserPreferences != nil || len(got.Apps) != 1 {
+		got.Preferences != nil || len(got.Apps) != 1 {
 		t.Fatalf("declared contributions %+v do not match the one window the case expects", got)
 	}
 
@@ -539,6 +541,72 @@ func TestPackageCarriesTheManifestAndItsAssetsAndTheDigestCoversThem(t *testing.
 	}
 	if _, err := packaging.Verify(changedArchive, pkg.Digest); err == nil {
 		t.Fatalf("the old digest accepted the changed package")
+	}
+}
+
+// TestPackedManifestParsesInTheKernel reads the manifest.json the built package
+// carries and parses it with the kernel's declaration parser. The packer
+// validated the author document against the SDK; this case proves the bytes an
+// install request receives are still accepted by the kernel's closed field set
+// and name the window the product ships (KOSD-C-17, KOSD-C-18, KOSD-C-73).
+func TestPackedManifestParsesInTheKernel(t *testing.T) {
+	_, archive, err := kosbackup.Package()
+	if err != nil {
+		t.Fatalf("pack kos-backup: %v", err)
+	}
+	content, carried := archiveEntries(t, archive)[packaging.ManifestEntry]
+	if !carried {
+		t.Fatalf("the package carries no %s", packaging.ManifestEntry)
+	}
+
+	declaration, err := extension.Parse(content)
+	if err != nil {
+		t.Fatalf("the kernel rejected the packed manifest: %v", err)
+	}
+	if declaration.Identifier != kosbackup.ExtensionID {
+		t.Fatalf("packed identifier %q, want %q", declaration.Identifier, kosbackup.ExtensionID)
+	}
+
+	// The closed top-level field set is exactly the eight keys the declaration
+	// carries; any extra key would be rejected by the kernel parser above.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(content, &fields); err != nil {
+		t.Fatalf("read the packed manifest fields: %v", err)
+	}
+	wantFields := []string{
+		"identifier", "version", "frameworkVersion", "contributions",
+		"dependencies", "permissions", "configuration", "retention",
+	}
+	sort.Strings(wantFields)
+	gotFields := make([]string, 0, len(fields))
+	for name := range fields {
+		gotFields = append(gotFields, name)
+	}
+	sort.Strings(gotFields)
+	if fmt.Sprint(gotFields) != fmt.Sprint(wantFields) {
+		t.Fatalf("packed manifest fields = %v, want %v", gotFields, wantFields)
+	}
+
+	if len(declaration.Contributions.Apps) != 1 {
+		t.Fatalf("packed declaration contributes %d apps, want 1", len(declaration.Contributions.Apps))
+	}
+	got := declaration.Contributions.Apps[0]
+	want := kosbackup.App()
+	if got.ID != want.ID || got.Name != want.Name || got.Version != want.Version ||
+		got.Icon != want.Icon || got.Entry != want.Entry {
+		t.Fatalf("packed app %+v does not carry the declared identity %+v", got, want)
+	}
+	if got.Window.Width != want.Window.Width || got.Window.Height != want.Window.Height ||
+		got.Window.MinWidth != want.Window.MinWidth || got.Window.MinHeight != want.Window.MinHeight ||
+		got.Window.Resizable != want.Window.Resizable || got.Window.Mode != want.Window.Mode ||
+		got.Window.DefaultState != want.Window.DefaultState {
+		t.Fatalf("packed window %+v does not equal the declared window %+v", got.Window, want.Window)
+	}
+	if got.Permissions == nil || len(got.Permissions) != 0 {
+		t.Fatalf("packed app permissions = %v, want the declared empty set", got.Permissions)
+	}
+	if got.Backend != nil {
+		t.Fatalf("packed app declares backend %+v, want UI-only", got.Backend)
 	}
 }
 
