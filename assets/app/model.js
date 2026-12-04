@@ -155,7 +155,13 @@ export function policyView(projection, now = new Date(), session = null) {
   const drill = status.lastDrill ?? null;
   const running = status.running ?? null;
   const target = spec.target ?? null;
-  const restoreRuns = runsOf(status);
+  // A restore point is a run that completed successfully; a failed run stays
+  // in the history but is never offered as one (BACKUP-C-4).
+  const runs = runsOf(status);
+  const restoreRuns = runs.filter((run) => run.succeeded);
+  // A drill names no run: the kernel targets the most recent success
+  // (KOSD-C-83), so the page shows that run instead of letting the user pick.
+  const drillTarget = latestSuccessfulRun(runs);
   const source = objectSourceOf(projection, object);
   const sourceReason = isSourceUnobservable(projection)
     ? {
@@ -171,6 +177,9 @@ export function policyView(projection, now = new Date(), session = null) {
     observedAt,
     stale: staleness.stale,
     restoreRuns,
+    drillTarget: drillTarget
+      ? { path: drillTarget.path, completedAt: drillTarget.completedAt }
+      : null,
     items: {
       [ITEM_POLICY]: {
         id: ITEM_POLICY,
@@ -390,7 +399,7 @@ function compareFour(baseline, observed) {
   return { unverified: false, diffs };
 }
 
-/** runsOf lists the runs a restore may name: the recorded runs, else the last one. */
+/** runsOf lists the runs the policy recorded, else its last completed run. */
 function runsOf(status) {
   const recorded = Array.isArray(status?.runs) ? status.runs : [];
   const runs = recorded.length > 0 ? recorded : status?.lastBackup ? [status.lastBackup] : [];
@@ -402,6 +411,32 @@ function runsOf(status) {
       succeeded: run?.succeeded === true,
     }))
     .filter((run) => run.path !== "");
+}
+
+/** latestSuccessfulRun is the run a drill uses: the most recent success (KOSD-C-83). */
+function latestSuccessfulRun(runs) {
+  let latest = null;
+  for (const run of runs) {
+    if (run.succeeded) {
+      latest = laterOf(latest, run);
+    }
+  }
+  return latest;
+}
+
+function laterOf(latest, candidate) {
+  if (latest === null) {
+    return candidate;
+  }
+  const latestAt = toDate(latest.completedAt);
+  const candidateAt = toDate(candidate.completedAt);
+  if (candidateAt === null) {
+    return latest;
+  }
+  if (latestAt === null) {
+    return candidate;
+  }
+  return candidateAt > latestAt ? candidate : latest;
 }
 
 function reasonText(reason, diffs) {

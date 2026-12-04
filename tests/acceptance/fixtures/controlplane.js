@@ -96,6 +96,39 @@ export function failedDrillPolicy() {
   return policy;
 }
 
+/**
+ * A policy with an earlier success, a current success and a newer failed
+ * record, in ascending time order: both successes are restore points, the
+ * failure stays in the history, and a drill targets the current success rather
+ * than the earlier one (BACKUP-C-4, BACKUP-AC-38, KOSD-C-83).
+ */
+export function mixedRunsPolicy() {
+  const policy = completedRunPolicy();
+  const current = policy.status.lastBackup;
+  const earlier = {
+    scheduledAt: "2026-02-28T03:00:00Z",
+    startedAt: "2026-02-28T03:00:02Z",
+    completedAt: "2026-02-28T03:10:00Z",
+    consistency: "crash-consistent",
+    path: "/mnt/backup/home/nightly/2026-02-28",
+    succeeded: true,
+    baseline: { ...current.baseline },
+  };
+  const failed = {
+    scheduledAt: "2026-03-02T03:00:00Z",
+    startedAt: "2026-03-02T03:00:02Z",
+    completedAt: "2026-03-02T03:09:00Z",
+    consistency: "crash-consistent",
+    path: "/mnt/backup/home/nightly/2026-03-02",
+    succeeded: false,
+    reason: "备份写入失败",
+    diffs: [],
+  };
+  policy.status.runs = [earlier, current, failed];
+  policy.status.lastBackup = failed;
+  return policy;
+}
+
 /** A policy that never named a target and its failure domain. */
 export function noTargetPolicy() {
   const policy = completedRunPolicy();
