@@ -299,7 +299,7 @@ func otherPackage(t *testing.T) (packaging.Package, []byte) {
 				"permissions": []any{},
 			}},
 		},
-		"dependencies":  map[string]any{"components": []any{map[string]any{"identifier": "kos-dashboard"}}},
+		"dependencies":  map[string]any{},
 		"permissions":   []any{},
 		"configuration": map[string]any{},
 		"retention": []any{
@@ -585,6 +585,10 @@ func TestPackedManifestParsesInTheKernel(t *testing.T) {
 	sort.Strings(gotFields)
 	if fmt.Sprint(gotFields) != fmt.Sprint(wantFields) {
 		t.Fatalf("packed manifest fields = %v, want %v", gotFields, wantFields)
+	}
+
+	if components := declaration.Dependencies.Components; len(components) != 0 {
+		t.Fatalf("packed declaration requires installed components %+v, want none", components)
 	}
 
 	if len(declaration.Contributions.Apps) != 1 {
