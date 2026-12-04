@@ -27,9 +27,6 @@ const (
 	AppEntry = AppOrigin + "/index.html"
 	// AppIcon is the package-relative icon asset the manifest names.
 	AppIcon = AssetRoot + "/icon.svg"
-	// HostComponent is the component the window is hosted by: the desktop owns
-	// the launcher, the window frame and the handshake (DASH-C-30).
-	HostComponent = "kos-dashboard"
 )
 
 // APIGroup is the kernel group the window reads (KOSD-C-41).
@@ -65,6 +62,10 @@ func App() manifest.AppManifest {
 // and no object class, controller, page, setting, catalog source, discovery
 // adapter, diagnostic adapter or preference structure: the backup policy and
 // restore job objects belong to the kernel and their reconcilers to kosd.
+//
+// The dependency block is empty. The desktop hosts the window (DASH-C-30), but
+// hosting is not a component edge: a required edge to a component the release
+// never installs would block this product from loading on its own (KOSD-AC-72).
 func Declaration() (map[string]any, error) {
 	app, err := appDocument()
 	if err != nil {
@@ -77,9 +78,7 @@ func Declaration() (map[string]any, error) {
 		"contributions": map[string]any{
 			"apps": []any{app},
 		},
-		"dependencies": map[string]any{
-			"components": []any{map[string]any{"identifier": HostComponent}},
-		},
+		"dependencies": map[string]any{},
 		"permissions": []any{
 			map[string]any{
 				"contribution": AppID,
