@@ -89,7 +89,7 @@ const TEXT = {
   diffBaseline: "基线",
   diffObserved: "观测",
   restore: "恢复",
-  restoreHint: "默认恢复到新实例，不覆盖现有对象。",
+  restoreHint: "默认恢复到新实例：新建应用与新卷，不覆盖现有对象。",
   restoreName: "作业名称",
   restorePolicy: "来源策略",
   restoreRun: "恢复运行",
@@ -122,7 +122,8 @@ const TEXT = {
   retained: "保留",
   yes: "是",
   no: "否",
-  drillHint: "演练校验该策略最近一次成功完成的运行。",
+  drillHint: "演练校验该策略最近一次成功完成的运行，不能改选旧恢复点。",
+  drillTarget: "演练将使用",
   drillSubmit: "执行演练",
   create: "新建策略",
   edit: "修改策略",
@@ -611,9 +612,11 @@ function verdictLabel(verdict) {
 }
 
 function renderDrillForm(entry, view) {
-  return `<form class="entry" data-entry="${ENTRY_DRILL}" data-available="${entry?.available === true}">
+  const target = view?.drillTarget ?? null;
+  return `<form class="entry" data-entry="${ENTRY_DRILL}" data-available="${entry?.available === true}" data-drill-target="${escapeHTML(target?.path ?? "")}">
       <h4>${TEXT.drill}</h4>
       <p class="hint">${TEXT.drillHint}</p>
+      ${target ? `<p class="target-run" data-drill-run>${TEXT.drillTarget}：${escapeHTML(target.path)}</p>` : ""}
       <input type="hidden" name="namespace" value="${escapeHTML(view.namespace ?? "")}">
       <input type="hidden" name="name" value="${escapeHTML(view.name ?? "")}">
       <button type="submit" data-action="${ENTRY_DRILL}"${entry?.available === true ? "" : " disabled"}>${TEXT.drillSubmit}</button>
