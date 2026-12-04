@@ -32,7 +32,7 @@ func run() error {
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", *out, err)
 	}
-	name := fmt.Sprintf("%s-%s.tar.gz", pkg.Manifest.ID, pkg.Manifest.Version)
+	name := fmt.Sprintf("%s-%s.tar.gz", pkg.Manifest.Identifier, pkg.Manifest.Version)
 	target := filepath.Join(*out, name)
 	if err := os.WriteFile(target, archive, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", target, err)
