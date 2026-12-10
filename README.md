@@ -34,22 +34,59 @@ KOS 系统应用项目：扩展包 — 备份策略、恢复、演练与目标�
 ```sh
 make build        # 产出 dist/kos-backup-<version>.tar.gz，并打印摘要
 make verify       # gofmt + go vet + 模块语法检查
-make test         # Go 用例 + 浏览器侧用例
-make acceptance   # 只跑 tests/acceptance，一条命令
+make unit         # Go 单测 + 浏览器侧单测
+make gate-test    # 覆盖率门自身的 lcov 校验判例
+make integration  # 需要装载路径的契约证据，不计入覆盖率
+make coverage     # 覆盖率门：Go 语句、Node 行，均 ≥80%
+make test         # 全量本地入口：unit + integration
 ```
 
-## 验收用例
+覆盖率用同一命令给出两版数值，报告写在 `dist/coverage/`：
 
-用例住在实现仓，以 TC 编号命名：
+```sh
+make coverage
+```
 
-| 目录 | 覆盖 |
+- Go 按自有生产包（根包与 `cmd/kos-backup-pack`）的语句计，逐文件列出命中/总数，覆盖 `declaration.go`、`assets.go`、`pack.go` 与打包入口。`tests/integration` 需要完整装载路径，保留为契约证据，不计入。
+- Node 按 `assets/**/*.js` 的行计，逐文件列出命中/总数。测试以 `--test-coverage-include-all` 运行，未被测试加载的生产模块由工具本身给出 `0/N` 并计入分母；报告缺少、重复、空 `SF`、源记录外的计数、格式错误或多出生产清单外的记录都会让门禁失败，没有手填行数的通道。需要 Node 26.7 或更新版本；校验判例见 `hack/coverage_gate_test.sh`。
+- 测试与生成代码不在生产源码清单内。
+
+## 测试
+
+用例按设计判据组织。TC 编号只作追溯，文件与用例名表达场景与可观察结果（`场景__预期结果`）。
+
+| 文件 | 覆盖 |
 |---|---|
-| `tests/acceptance/BACKUP-TC-1/` | 备份页逐项读取：三种状态各读同一页，状态等于内核对象；每项的来源类型与来源、差异项的计算源，值等于来源判定；来源不可观察时保留并给原因；陈旧标记；未配置目标与对象不可读的原因；恢复与演练入口。`render.test.js` 另按渲染后的窗口文档核对四项视图、陈旧标记、原因与入口表单的默认值 |
-| `tests/acceptance/BACKUP-TC-71/` | 演练失败：失败状态、原因指向文件数/字节数、差异项可读，备份不被标记为成功；演练动作经控制面提交。`render.test.js` 另核对页面上呈现的失败状态、原因与差异项 |
-| `tests/acceptance/BACKUP-TC-69/` | 恢复到新实例的四项校验：表行数、文件数、总字节数与内容校验和全等判成功，任一项不一致判失败并列出差异，恢复作业报成功但四项不等时不呈现成功；只写恢复作业，不改动源应用对象。`render.test.js` 另核对基线/观测值四项与差异行 |
-| `tests/acceptance/BACKUP-TC-74/` | 默认恢复到新实例：提交 `inPlace=false` 的恢复并带上所选运行；结果面读出阶段、基线、观测值、新建应用与新卷、保留的源应用/源卷/源 PVC。`render.test.js` 另核对运行选择与结果面渲染 |
-| `tests/acceptance/BACKUP-TC-75/` | 原地恢复的声明与停机门：声明后入口显示停机要求；应用运行中提交被拒绝且原因指向未停机，不产生恢复作业或其他副作用；停机后同一提交被接受；完成后源应用与源 PVC 仍在。`render.test.js` 另核对停机要求、拒绝原因与原地结果面 |
-| `tests/acceptance/BACKUP-TC-76/` | 备份策略到演练差异及恢复确认：同时有成功与失败运行的策略把失败留在运行历史且不列为恢复点；演练入口标出并只使用最近成功运行、不允许点名旧恢复点，校验不一致时列出差异项；恢复确认默认新应用与新卷，显式原地显示停机要求，源仍运行时提交被阻塞且不提供绕过 |
-| `tests/acceptance/KOSD-TC-155/` | 装载与卸载：窗口随系统组件出现与消失，其余产品与内核对象不受影响；摘要不匹配被拒绝；包内条目与清单声明一一对应 |
+| `tests/unit/page/read.test.js` | BACKUP-TC-1：备份页三种状态逐项读取，状态等于内核对象；未配置目标、对象不可读与失败域无法判定给原因；陈旧标记；恢复入口提交 |
+| `tests/unit/page/sources.test.js` | BACKUP-TC-1：四项来源类型与来源、差异计算源与规则、陈旧标记、引用无对象的原因，以及渲染后的来源标签 |
+| `tests/unit/page/render.test.js` | BACKUP-TC-1：渲染后的四项视图、陈旧标记、原因与入口表单默认值 |
+| `tests/unit/page/pagination.test.js` | BACKUP-TC-1：按控制面游标读完全部策略页后一次渲染 |
+| `tests/unit/policy/write.test.js` | BACKUP-TC-72：创建与修改策略的字段、所有者由控制面写入、命中他人应用被拒、非法字段在窗口内拒绝 |
+| `tests/unit/policy/write-render.test.js` | BACKUP-TC-72：新建与修改表单的字段集合、回填、被拒原因与字段校验 |
+| `tests/unit/policy/submit.test.js` | BACKUP-TC-72：提交被接受/被拒绝后页面呈现 |
+| `tests/unit/policy/ownership.test.js` | BACKUP-TC-73：修改入口按会话与所有者授予，越权提交被拒且字段不变 |
+| `tests/unit/policy/ownership-render.test.js` | BACKUP-TC-73：渲染后的修改入口、回填与越权拒绝 |
+| `tests/unit/restore/verification.test.js` | BACKUP-TC-69：四项全等判成功、四项任一单独不一致判失败、作业报失败、缺基线/缺观测值，写请求只含恢复作业 |
+| `tests/unit/restore/verification-render.test.js` | BACKUP-TC-69：基线与观测值两栏各按本栏渲染，差异行逐项带两栏数值 |
+| `tests/unit/restore/new-instance.test.js` | BACKUP-TC-74：默认提交恢复到新实例的请求；结果投影呈现新应用/新卷与源对象 |
+| `tests/unit/restore/new-instance-render.test.js` | BACKUP-TC-74：运行选择默认最近一次、结果面与空状态 |
+| `tests/unit/restore/in-place.test.js` | BACKUP-TC-75：原地声明与停机门、运行中拒绝、停机后接受；结果投影呈现源对象 |
+| `tests/unit/restore/in-place-render.test.js` | BACKUP-TC-75：停机要求、拒绝原因与原地结果面 |
+| `tests/unit/restore/points.test.js` | BACKUP-TC-76：失败运行不列为恢复点，只有失败运行时入口不可用 |
+| `tests/unit/restore/confirmation.test.js` | BACKUP-TC-76：恢复确认默认新实例、按默认提交的请求、显式原地阻塞 |
+| `tests/unit/drill/failure.test.js` | BACKUP-TC-71：演练失败的原因与差异项、备份不标成功、演练动作提交 |
+| `tests/unit/drill/failure-render.test.js` | BACKUP-TC-71：页面上的失败状态、原因与差异项 |
+| `tests/unit/drill/failure-domain.test.js` | BACKUP-TC-70：同失败域预检拒绝、快照不当备份、失败域无法判定的提示 |
+| `tests/unit/drill/failure-domain-render.test.js` | BACKUP-TC-70：表单层拒绝、提示与快照呈现 |
+| `tests/unit/drill/from-policy.test.js` | BACKUP-TC-76：演练只使用最近成功运行、差异项与提交请求 |
+| `declaration_test.go` | KOSD-AC-72：声明不含组件依赖，可独立装载 |
+| `assets_test.go` | SDK-C-4：资产集合、路径顺序与磁盘字节一致 |
+| `pack_test.go` | KOSD-C-17 / SDK-C-4：清单等于声明、归档条目与摘要、可验证、确定性、内核解析 |
+| `cmd/kos-backup-pack/main_test.go` | KOSD-C-17：打包入口的成功、帮助（0）、坏参数（2）、写入失败（1）退出码与输出 |
+| `tests/integration/install/install_test.go` | KOSD-TC-155：装载与卸载的契约证据（不计覆盖率） |
 
-Go 用例覆盖制品与装载；浏览器侧用例覆盖窗口的数据面，以 `node --test` 运行，控制面由用例内的假实现按控制面 API 的路由回答。
+TC-74/75/76 的用例只断言窗口发出的请求和读到的结果投影；新建应用/卷、源对象与 PVC 的实际保留由控制器测试和独立运行证据承担，不以夹具代替。
+
+旧验收目录与旧调用已按映射确认清理：清理前检索 10 处引用，清理后同范围检索 0 处；`tests/integration/install` 契约用例与产品/安装脚本保留；覆盖率只计 `tests/unit`。
+
+浏览器侧用例以 `node --test` 运行，控制面由用例内的假实现按控制面 API 的路由回答；Go 单测直接读嵌入资产与打包结果，装载/卸载用例用内存控制面与桌面应用宿主走完整装载路径。

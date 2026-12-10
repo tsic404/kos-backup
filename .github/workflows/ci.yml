@@ -2,8 +2,8 @@ name: CI
 
 # The check a pull request can show before it is merged. The steps mirror the
 # Makefile entry points one to one: formatting, vet and the modules' syntax
-# check, then the Go cases (artifact and install/uninstall) and the browser-side
-# cases (the page's data surface).
+# check, the unit suite, the gate cases, the install contract case, the
+# coverage gate, then the artifact.
 
 on:
   pull_request:
@@ -33,13 +33,22 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
 
       - name: Format, vet and syntax check
         run: make verify
 
-      - name: Unit and acceptance tests
-        run: make test
+      - name: Unit tests
+        run: make unit
+
+      - name: Coverage gate cases
+        run: make gate-test
+
+      - name: Install contract case
+        run: make integration
+
+      - name: Coverage gates
+        run: make coverage
 
       - name: Artifact
         run: make package
