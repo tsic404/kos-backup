@@ -94,7 +94,12 @@ export function buildPage({
   }
   const clock = toDate(now);
   const views = policies.map((projection) => policyView(projection, clock, session));
-  const restoreViews = restores.map((projection) => restoreView(projection, clock));
+  // A drill travels as a RestoreJob too, but its conclusion is shown on the
+  // policy's drill item; the restore results list carries actual restores
+  // (BACKUP-C-4, KOSD-C-83).
+  const restoreViews = restores
+    .filter((projection) => projection?.object?.spec?.drill !== true)
+    .map((projection) => restoreView(projection, clock));
   const observation = oldestObservation([...views, ...restoreViews]);
   return {
     state: STATE_UNKNOWN,
