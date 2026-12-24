@@ -24,6 +24,8 @@ make package
 dist/kos-backup-0.1.0.tar.gz sha256:45a69b0cc8b30a5722ac4e4032493deb9b1dcc299751aff7ad725ec860f982b8
 ```
 
+同一命令写出 `dist/kos-backup-0.1.0.tar.gz.digest`。合入 `main` 或推送 `v*` 标签后，CI 的 `publish` 作业把同一包与 `.digest` 发布到 `ghcr.io/tsic404/kos-backup`（标签 `main`、`sha-<提交短码>` 或标签名），可用 `oras pull ghcr.io/tsic404/kos-backup:<tag>` 取回。
+
 在隔离环境先确认包目录与系统组件没有同名制品；存在时停止，不要覆盖。然后把归档放进控制面节点的包目录，再按打印的摘要创建系统组件：
 
 ```yaml
