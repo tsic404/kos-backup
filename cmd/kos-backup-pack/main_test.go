@@ -10,12 +10,12 @@ import (
 	kosbackup "github.com/tsic404/kos-backup"
 )
 
-// TestExecute__writesTheNamedArtifactIntoANewDirectoryAndPrintsTheDigest is the
-// build entry's contract: the file an install request names lands where the
-// arguments say, its bytes are the package's, the printed digest is the one the
-// request must carry, and a successful run writes nothing to stderr (KOSD-C-17,
-// SDK-C-4).
-func TestExecute__writesTheNamedArtifactIntoANewDirectoryAndPrintsTheDigest(t *testing.T) {
+// TestExecute__writesTheNamedArtifactAndDigestIntoANewDirectory is the build
+// entry's contract: the file an install request names lands where the arguments
+// say, its bytes are the package's, the digest sidecar and the printed digest
+// carry the value the request must use, and a successful run writes nothing to
+// stderr (KOSD-C-17, SDK-C-4).
+func TestExecute__writesTheNamedArtifactAndDigestIntoANewDirectory(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "dist")
 	var stdout, stderr bytes.Buffer
 	if code := execute([]string{"-out", out}, &stdout, &stderr); code != 0 {
@@ -36,6 +36,14 @@ func TestExecute__writesTheNamedArtifactIntoANewDirectoryAndPrintsTheDigest(t *t
 	}
 	if !bytes.Equal(got, archive) {
 		t.Fatal("the written artifact is not the package's bytes")
+	}
+	digestFile := target + ".digest"
+	sidecar, err := os.ReadFile(digestFile)
+	if err != nil {
+		t.Fatalf("read the written digest sidecar: %v", err)
+	}
+	if string(sidecar) != pkg.Digest.String()+"\n" {
+		t.Fatalf("digest sidecar = %q, want %q", sidecar, pkg.Digest.String()+"\n")
 	}
 	want := target + " " + pkg.Digest.String() + "\n"
 	if stdout.String() != want {
@@ -111,5 +119,26 @@ func TestExecute__returnsFailureAndPrintsTheReasonWhenTheArtifactCannotBeWritten
 	}
 	if !strings.Contains(stderr.String(), "write ") {
 		t.Fatalf("stderr %q does not name the failed write", stderr.String())
+	}
+}
+
+// TestExecute__returnsFailureAndPrintsTheReasonWhenTheDigestCannotBeWritten
+// keeps a build from reporting success when only the archive landed and the
+// install request would have no digest to verify against (KOSD-C-17).
+func TestExecute__returnsFailureAndPrintsTheReasonWhenTheDigestCannotBeWritten(t *testing.T) {
+	out := t.TempDir()
+	digestPath := filepath.Join(out, kosbackup.ExtensionID+"-"+kosbackup.Version+".tar.gz.digest")
+	if err := os.Mkdir(digestPath, 0o755); err != nil {
+		t.Fatalf("occupy the digest path: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := execute([]string{"-out", out}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit code %d, want 1", code)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout %q, want nothing on failure", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "write digest") {
+		t.Fatalf("stderr %q does not name the failed digest write", stderr.String())
 	}
 }

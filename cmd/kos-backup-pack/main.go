@@ -1,8 +1,8 @@
-// Command kos-backup-pack writes the kos-backup artifact and prints the digest
-// an install request names (KOSD-C-17). It is the build entry the Makefile and
-// the release use; it reads no product identity and no install source, so the
-// bytes it writes are the same bytes any author would get from the same
-// declaration and assets (SDK-C-4).
+// Command kos-backup-pack writes the kos-backup artifact and its digest sidecar
+// and prints the digest an install request names (KOSD-C-17). It is the build
+// entry the Makefile and the release use; it reads no product identity and no
+// install source, so the bytes it writes are the same bytes any author would
+// get from the same declaration and assets (SDK-C-4).
 package main
 
 import (
@@ -42,10 +42,10 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// pack writes the artifact one invocation asks for and prints its path and
-// digest. The output directory is created when absent, so a first build needs
-// no preparation; the file name and digest come from the package the product
-// built, never from the arguments.
+// pack writes the artifact one invocation asks for, writes its digest sidecar
+// and prints the archive path and digest. The output directory is created when
+// absent, so a first build needs no preparation; the file name and digest come
+// from the package the product built, never from the arguments.
 func pack(out string, stdout io.Writer) error {
 	pkg, archive, err := kosbackup.Package()
 	if err != nil {
@@ -58,6 +58,10 @@ func pack(out string, stdout io.Writer) error {
 	target := filepath.Join(out, name)
 	if err := os.WriteFile(target, archive, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", target, err)
+	}
+	digestPath := target + ".digest"
+	if err := os.WriteFile(digestPath, []byte(pkg.Digest.String()+"\n"), 0o644); err != nil {
+		return fmt.Errorf("write digest %s: %w", digestPath, err)
 	}
 	fmt.Fprintf(stdout, "%s %s\n", target, pkg.Digest)
 	return nil
